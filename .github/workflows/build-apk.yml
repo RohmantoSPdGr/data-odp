@@ -15,24 +15,58 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21' # Sesuaikan jika plugin/AGP Anda masih mensyaratkan 17
+
       - name: Install & Sync Capacitor
         run: |
           npm install
           npx cap add android
           npx cap sync android
+
+      - name: Sesuaikan SDK Android (Minimal API 35)
+        run: |
+          if [ -f android/variables.gradle ]; then
+            sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 35/' android/variables.gradle
+            sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 35/' android/variables.gradle
+          fi
+          sed -i 's/compileSdk [0-9]*/compileSdk 35/' android/app/build.gradle
+          sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 35/' android/app/build.gradle
+
+      - name: Cek Gradle & AGP hasil generate (opsional debug)
+        run: |
+          cat android/gradle/wrapper/gradle-wrapper.properties
+          grep -n "com.android.tools.build:gradle" android/build.gradle || true
+
       - name: Generate Icon & Splash Screen Android
         run: |
           npm install @capacitor/assets --save-dev
-          npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#0f62fe'   
+          npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#0f62fe'
+
       - name: Tambah Izin GPS & Kamera ke AndroidManifest
         run: |
-          sed -i 's/<application/<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n<uses-permission android:name="android.permission.CAMERA" \/>\n<application/' android/app/src/main/AndroidManifest.xml
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.CAMERA"
+            ].filter(perm => !xml.includes(perm))
+             .map(perm => `    <uses-permission android:name="${perm}" />`)
+             .join("\n");
+            if (perms) {
+              xml = xml.replace("<application", `${perms}\n    <application`);
+              fs.writeFileSync(p, xml);
+            }
+          '
+
       - name: Compile Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
+
       - name: Upload File APK
         uses: actions/upload-artifact@v4
         with:
