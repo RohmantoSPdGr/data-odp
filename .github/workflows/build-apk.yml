@@ -52,7 +52,6 @@ jobs:
           else
             echo "sdkmanager tidak ditemukan di runner; lanjut ke langkah Gradle/SDK check."
           fi
-
       - name: Sesuaikan SDK & Gradle/AGP (Aman untuk Capacitor 6)
         run: |
           node -e '
@@ -62,17 +61,22 @@ jobs:
             const varsPath = "android/variables.gradle";
             if (fs.existsSync(varsPath)) {
               let v = fs.readFileSync(varsPath, "utf8");
+              v = v.replace(/minSdkVersion\s*=\s*\d+/g, "minSdkVersion = 23");
               v = v.replace(/compileSdkVersion\s*=\s*\d+/g, "compileSdkVersion = 35");
               v = v.replace(/targetSdkVersion\s*=\s*\d+/g, "targetSdkVersion = 35");
               fs.writeFileSync(varsPath, v);
             }
 
-            // 2. Update compileSdk / compileSdkVersion di app/build.gradle tanpa merusak blok atas
+            // 2. Update minSdk / compileSdk / targetSdk di app/build.gradle jika di-hardcode
             const appGradlePath = "android/app/build.gradle";
             if (fs.existsSync(appGradlePath)) {
               let g = fs.readFileSync(appGradlePath, "utf8");
+              g = g.replace(/\bminSdk\s+\d+/g, "minSdk 23");
+              g = g.replace(/\bminSdkVersion\s+\d+/g, "minSdkVersion = 23");
               g = g.replace(/\bcompileSdk\s+\d+/g, "compileSdk 35");
               g = g.replace(/\bcompileSdkVersion\s+\d+/g, "compileSdkVersion = 35");
+              g = g.replace(/\btargetSdk\s+\d+/g, "targetSdk 35");
+              g = g.replace(/\btargetSdkVersion\s+\d+/g, "targetSdkVersion = 35");
               fs.writeFileSync(appGradlePath, g);
             }
 
