@@ -22,7 +22,7 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
-          
+
       - name: Setup Android SDK 35 & Build Tools
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
@@ -52,6 +52,7 @@ jobs:
           else
             echo "sdkmanager tidak ditemukan di runner; lanjut ke langkah Gradle/SDK check."
           fi
+
       - name: Sesuaikan SDK & Gradle/AGP (Aman untuk Capacitor 6)
         run: |
           node -e '
@@ -136,14 +137,92 @@ jobs:
             }
           '
 
-      - name: Compile Debug APK
+      - name: Decode Keystore Release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > android/app/release-keystore.jks
+          ls -lh android/app/release-keystore.jks
+
+      - name: Konfigurasi Signing Release & versionCode di app/build.gradle
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: "1.0.${{ github.run_number }}"
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/build.gradle";
+            let g = fs.readFileSync(p, "utf8");
+
+            const versionCode = Number(process.env.VERSION_CODE || "1");
+            const versionName = process.env.VERSION_NAME || `1.0.${versionCode}`;
+
+            // Naikkan versionCode & versionName di defaultConfig
+            if (/versionCode\s+\d+/.test(g)) {
+              g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            } else {
+              g = g.replace(/defaultConfig\s*\{/, `defaultConfig {\n        versionCode ${versionCode}`);
+            }
+
+            if (/versionName\s+"[^"]*"/.test(g)) {
+              g = g.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+            } else {
+              g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode}\n        versionName "${versionName}"`);
+            }
+
+            // Tambahkan signingConfigs.release jika belum ada
+            if (!g.includes("signingConfigs {")) {
+              const signingBlock = `
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("RELEASE_STORE_FILE") ?: "release-keystore.jks")
+            storePassword System.getenv("RELEASE_STORE_PASSWORD")
+            keyAlias System.getenv("RELEASE_KEY_ALIAS")
+            keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+        }
+    }
+`;
+              g = g.replace(/buildTypes\s*\{/, `${signingBlock}\n    buildTypes {`);
+            }
+
+            // Ganti signingConfig lama di blok release (jika ada) lalu pasang release
+            if (/buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?signingConfig\s+[^\n}]+/.test(g)) {
+              g = g.replace(
+                /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+[^\n}]+/,
+                "$1signingConfig signingConfigs.release"
+              );
+            } else if (/buildTypes\s*\{[\s\S]*?release\s*\{/.test(g)) {
+              g = g.replace(
+                /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
+                "$1\n            signingConfig signingConfigs.release"
+              );
+            } else {
+              g = g.replace(
+                /buildTypes\s*\{/,
+                `buildTypes {\n        release {\n            signingConfig signingConfigs.release\n        }`
+              );
+            }
+
+            fs.writeFileSync(p, g);
+          '
+
+      - name: Compile Signed Release APK
+        env:
+          RELEASE_STORE_FILE: release-keystore.jks
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Upload File APK
+      - name: Hapus Keystore Temporer
+        if: always()
+        run: rm -f android/app/release-keystore.jks
+
+      - name: Upload File APK Release
         uses: actions/upload-artifact@v4
         with:
-          name: survei-odp-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: survei-odp-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
