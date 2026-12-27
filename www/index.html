@@ -359,6 +359,25 @@
 
     const STORAGE_KEY = 'survei_offline_queue_v1';
     const SERVER_CACHE_KEY = 'survei_server_cache_v1';
+    const CURRENT_APP_VERSION = '1.0.0';
+
+    async function cekUpdateApk() {
+        if (!navigator.onLine) return;
+        try {
+            const res = await fetch('https://speedid.web.id' + Date.now());
+            const info = await res.json();
+            if (info.version && info.version !== CURRENT_APP_VERSION) {
+                const setuju = confirm(
+                    'Tersedia versi baru (' + info.version + ')!\n' +
+                    (info.catatan || '') + '\n\nUnduh dan instal pembaruan sekarang?'
+                );
+                if (setuju && info.apk_url) {
+                    window.open(info.apk_url, '_system');
+                }
+            }
+        } catch (e) {}
+    }
+
 
     let compressedBase64 = '';
     let serverRowsCache = [];
