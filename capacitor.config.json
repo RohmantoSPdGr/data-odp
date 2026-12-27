@@ -5,7 +5,7 @@
   "plugins": {
     "CapacitorUpdater": {
       "autoUpdate": true,
-      "updateUrl": "https://speedid.web.id"
+      "updateUrl": "https://speedid.web.id/data-odp/update.json"
     }
   }
 }
