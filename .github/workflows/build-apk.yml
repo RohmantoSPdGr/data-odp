@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '21' # Sesuaikan jika plugin/AGP Anda masih mensyaratkan 17
+          java-version: '21'
 
       - name: Install & Sync Capacitor
         run: |
@@ -23,19 +23,67 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Sesuaikan SDK Android (Minimal API 35)
+      - name: Setup Android SDK 35 & Build Tools
         run: |
-          if [ -f android/variables.gradle ]; then
-            sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 35/' android/variables.gradle
-            sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 35/' android/variables.gradle
-          fi
-          sed -i 's/compileSdk [0-9]*/compileSdk 35/' android/app/build.gradle
-          sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 35/' android/app/build.gradle
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          mkdir -p "$SDK_ROOT"
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          sdkmanager --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Cek Gradle & AGP hasil generate (opsional debug)
+      - name: Sesuaikan SDK & Gradle/AGP (Aman untuk Capacitor 6)
         run: |
+          node -e '
+            const fs = require("fs");
+
+            // 1. Update variables.gradle jika ada
+            const varsPath = "android/variables.gradle";
+            if (fs.existsSync(varsPath)) {
+              let v = fs.readFileSync(varsPath, "utf8");
+              v = v.replace(/compileSdkVersion\s*=\s*\d+/g, "compileSdkVersion = 35");
+              v = v.replace(/targetSdkVersion\s*=\s*\d+/g, "targetSdkVersion = 35");
+              fs.writeFileSync(varsPath, v);
+            }
+
+            // 2. Update compileSdk / compileSdkVersion di app/build.gradle tanpa merusak blok atas
+            const appGradlePath = "android/app/build.gradle";
+            if (fs.existsSync(appGradlePath)) {
+              let g = fs.readFileSync(appGradlePath, "utf8");
+              g = g.replace(/\bcompileSdk\s+\d+/g, "compileSdk 35");
+              g = g.replace(/\bcompileSdkVersion\s+\d+/g, "compileSdkVersion = 35");
+              fs.writeFileSync(appGradlePath, g);
+            }
+
+            // 3. Update Gradle Wrapper ke 8.9 (kompatibel dengan AGP 8.7.x)
+            const wrapperPath = "android/gradle/wrapper/gradle-wrapper.properties";
+            if (fs.existsSync(wrapperPath)) {
+              let w = fs.readFileSync(wrapperPath, "utf8");
+              w = w.replace(
+                /distributionUrl=.*/,
+                "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9-all.zip"
+              );
+              fs.writeFileSync(wrapperPath, w);
+            }
+
+            // 4. Update AGP classpath di root build.gradle
+            const rootGradlePath = "android/build.gradle";
+            if (fs.existsSync(rootGradlePath)) {
+              let r = fs.readFileSync(rootGradlePath, "utf8");
+              r = r.replace(
+                /com\.android\.tools\.build:gradle:[0-9.]+/g,
+                "com.android.tools.build:gradle:8.7.3"
+              );
+              fs.writeFileSync(rootGradlePath, r);
+            }
+          '
+
+      - name: Cek Gradle & AGP hasil patch (debug)
+        run: |
+          echo "--- gradle-wrapper.properties ---"
           cat android/gradle/wrapper/gradle-wrapper.properties
+          echo "--- root build.gradle AGP ---"
           grep -n "com.android.tools.build:gradle" android/build.gradle || true
+          echo "--- app/build.gradle (top 25 lines) ---"
+          head -n 25 android/app/build.gradle
 
       - name: Generate Icon & Splash Screen Android
         run: |
@@ -65,7 +113,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload File APK
         uses: actions/upload-artifact@v4
