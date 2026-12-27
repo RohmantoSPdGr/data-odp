@@ -197,6 +197,7 @@
                             <option value="ODP">ODP</option>
                             <option value="Tiang">Tiang</option>
                             <option value="ODC">ODC</option>
+                            <option value="Joint">Joint</option>
                             <option value="Pelanggan">Pelanggan</option>
                             <option value="Lainnya">Lainnya</option>
                         </select>
@@ -256,6 +257,7 @@
                 <span class="legend-item"><span class="dot" style="background:#0f62fe;"></span>Tiang</span>
                 <span class="legend-item"><span class="dot" style="background:#198038;"></span>ODP</span>
                 <span class="legend-item"><span class="dot" style="background:#8a3ffc;"></span>ODC</span>
+                <span class="legend-item"><span class="dot" style="background:#ff832b;"></span>Joint</span>
                 <span class="legend-item"><span class="dot" style="background:#007d79;"></span>Pelanggan</span>
                 <span class="legend-item"><span class="dot" style="background:#da1e28;"></span>Lokal</span>
             </div>
@@ -375,6 +377,10 @@
     document.addEventListener('DOMContentLoaded', function() {
         const today = new Date().toISOString().split('T')[0];
         document.getElementById('tanggal_survei').value = today;
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorUpdater) {
+            window.Capacitor.Plugins.CapacitorUpdater.notifyAppReady();
+        }
+
 
         try {
             const cached = localStorage.getItem(SERVER_CACHE_KEY);
@@ -450,7 +456,6 @@
         const modal = document.getElementById('pickerModal');
         modal.classList.add('open');
 
-        // Tentukan titik awal peta picker dari input form saat ini, atau data terakhir, atau default Jambi
         const curLat = parseFloat(String(document.getElementById('latitude').value).replace(',', '.'));
         const curLng = parseFloat(String(document.getElementById('longitude').value).replace(',', '.'));
 
@@ -482,11 +487,9 @@
                     attribution: '&copy; Esri Satelit'
                 });
 
-                // Default langsung tampilan Satelit agar tiang/atap rumah/jalan terlihat jelas
                 pickerSatelitLayer.addTo(pickerMap);
                 pickerExistingLayer = L.featureGroup().addTo(pickerMap);
 
-                // Update koordinat real-time setiap kali peta digeser atau diklik
                 pickerMap.on('move', updatePickedCoordFromCenter);
                 pickerMap.on('click', function(e) {
                     pickerMap.setView(e.latlng, pickerMap.getZoom());
@@ -513,13 +516,14 @@
             const lng = parseFloat(String(item.longitude).replace(',', '.'));
             if (isNaN(lat) || isNaN(lng)) return;
 
+            const pinColor = getCategoryColor(item.kategori, false);
             L.circleMarker([lat, lng], {
                 radius: 6,
-                fillColor: '#ff832b',
+                fillColor: pinColor,
                 color: '#ffffff',
                 weight: 1.5,
-                fillOpacity: 0.85
-            }).bindTooltip(item.nama).addTo(pickerExistingLayer);
+                fillOpacity: 0.9
+            }).bindTooltip(item.nama + ' (' + item.kategori + ')').addTo(pickerExistingLayer);
         });
     }
 
@@ -615,11 +619,13 @@
 
     function getCategoryColor(kategori, isLocal) {
         if (isLocal) return '#da1e28';
-        switch (kategori) {
-            case 'Tiang': return '#0f62fe';
-            case 'ODP': return '#198038';
-            case 'ODC': return '#8a3ffc';
-            case 'Pelanggan': return '#007d79';
+        const kat = String(kategori || '').trim().toLowerCase();
+        switch (kat) {
+            case 'tiang': return '#0f62fe';
+            case 'odp': return '#198038';
+            case 'odc': return '#8a3ffc';
+            case 'joint': return '#ff832b';
+            case 'pelanggan': return '#007d79';
             default: return '#525252';
         }
     }
