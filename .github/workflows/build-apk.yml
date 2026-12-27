@@ -21,6 +21,10 @@ jobs:
           npm install
           npx cap init "Survei ODP" "id.web.speedid.surveiodp" --web-dir www
           npx cap add android
+      - name: Generate Icon & Splash Screen Android
+        run: |
+          npm install @capacitor/assets --save-dev
+          npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#0f62fe'   
       - name: Tambah Izin GPS & Kamera ke AndroidManifest
         run: |
           sed -i 's/<application/<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>\n<uses-permission android:name="android.permission.CAMERA" \/>\n<application/' android/app/src/main/AndroidManifest.xml
