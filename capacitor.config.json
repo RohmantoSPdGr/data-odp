@@ -1,0 +1,11 @@
+{
+  "appId": "id.web.speedid.surveiodp",
+  "appName": "Survei ODP",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": true,
+      "updateUrl": "https://speedid.web.id"
+    }
+  }
+}
